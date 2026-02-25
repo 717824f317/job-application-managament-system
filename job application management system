@@ -1,0 +1,262 @@
+DBConnection.java:
+package com.job.util;
+
+import java.sql.Connection; import java.sql.DriverManager;
+public class DBConnection {
+private static final String URL = "jdbc:mysql://localhost:3306/jobdb"; private static final String USER = "root";
+private static final String PASSWORD = "root"; // change if needed
+
+public static Connection getConnection() throws Exception { Class.forName("com.mysql.cj.jdbc.Driver");
+return DriverManager.getConnection(URL, USER, PASSWORD);
+}
+}
+Application.java:
+package com.job.model; public class Application {
+private int applicationId; private String applicantName; private String position; private String email;
+private String status;
+// Getters and Setters
+public int getApplicationId() { return applicationId; }
+public void setApplicationId(int applicationId) { this.applicationId = applicationId; }
+
+public String getApplicantName() { return applicantName; }
+public void setApplicantName(String applicantName) { this.applicantName = applicantName; }
+
+public String getPosition() { return position; }
+public void setPosition(String position) { this.position = position; }
+
+public String getEmail() { return email; }
+public void setEmail(String email) { this.email = email; }
+
+public String getStatus() { return status; }
+public void setStatus(String status) { this.status = status; }
+}
+
+ApplicationDAO.java:
+package com.job.dao;
+
+import java.util.List;
+import com.job.model.Application;
+ 
+public interface ApplicationDAO {
+
+void addApplication(Application app); List<Application> getAllApplications(); Application getApplicationById(int id); void updateApplication(Application app); void deleteApplication(int id);
+}
+ApplicationDAOImpl.java:
+package com.job.dao;
+
+import java.sql.*; import java.util.*;
+import com.job.model.Application; import com.job.util.DBConnection;
+public class ApplicationDAOImpl implements ApplicationDAO { @Override
+public void addApplication(Application app) {
+try (Connection con = DBConnection.getConnection(); PreparedStatement ps = con.prepareStatement(
+"INSERT INTO application(applicantname, position, email, status) VALUES(?,?,?,?)")) {
+
+ps.setString(1, app.getApplicantname()); ps.setString(2, app.getPosition()); ps.setString(3, app.getEmail()); ps.setString(4, app.getStatus()); ps.executeUpdate();
+
+} catch (Exception e) { e.printStackTrace();
+}
+}
+
+@Override
+public List<Application> getAllApplications() { List<Application> list = new ArrayList<>();
+try (Connection con = DBConnection.getConnection(); Statement st = con.createStatement();
+ResultSet rs = st.executeQuery("SELECT * FROM application")) {
+
+while (rs.next()) { list.add(new Application(
+rs.getInt("applicationid"), rs.getString("applicantname"), rs.getString("position"), rs.getString("email"), rs.getString("status")
+));
+}
+
+} catch (Exception e) { e.printStackTrace();
+ 
+}
+return list;
+}
+
+@Override
+public Application getApplicationById(int id) { Application app = null;
+try (Connection con = DBConnection.getConnection(); PreparedStatement ps = con.prepareStatement(
+"SELECT * FROM application WHERE applicationid=?")) {
+ps.setInt(1, id);
+ResultSet rs = ps.executeQuery();
+
+if (rs.next()) {
+app = new Application( rs.getInt("applicationid"), rs.getString("applicantname"), rs.getString("position"), rs.getString("email"), rs.getString("status")
+);
+}
+
+} catch (Exception e) { e.printStackTrace();
+}
+return app;
+}
+
+@Override
+public void updateApplication(Application app) {
+try (Connection con = DBConnection.getConnection(); PreparedStatement ps = con.prepareStatement(
+"UPDATE application SET applicantname=?, position=?, email=?, status=? WHERE applicationid=?")) {
+
+ps.setString(1, app.getApplicantname()); ps.setString(2, app.getPosition()); ps.setString(3, app.getEmail()); ps.setString(4, app.getStatus()); ps.setInt(5, app.getApplicationid()); ps.executeUpdate();
+
+} catch (Exception e) { e.printStackTrace();
+}
+}
+
+@Override
+public void deleteApplication(int id) {
+try (Connection con = DBConnection.getConnection(); PreparedStatement ps = con.prepareStatement(
+"DELETE FROM application WHERE applicationid=?")) {
+ 
+ps.setInt(1, id);
+ps.executeUpdate();
+
+} catch (Exception e) { e.printStackTrace();
+}
+}
+}
+SERVLETS:
+AddApplicationServlet.java:
+
+package com.job.servlet; import java.io.IOException; import java.sql.Connection;
+import java.sql.PreparedStatement; import jakarta.servlet.*;
+import jakarta.servlet.http.*; import jakarta.servlet.annotation.*;
+import com.job.util.DBConnection; @WebServlet("/addApplication")
+public class AddApplicationServlet extends HttpServlet {
+protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+String name = request.getParameter("applicantName"); String position = request.getParameter("position"); String email = request.getParameter("email");
+String status = request.getParameter("status");
+
+try (Connection conn = DBConnection.getConnection()) {
+String sql = "INSERT INTO applications (applicantname, position, email, status) VALUES (?, ?, ?, ?)";
+PreparedStatement ps = conn.prepareStatement(sql);
+ps.setString(1, name); ps.setString(2, position); ps.setString(3, email); ps.setString(4, status);
+
+ps.executeUpdate();
+} catch (Exception e) { e.printStackTrace();
+}
+
+response.sendRedirect("viewApplications");
+}
+}
+ 
+ViewApplicationServlet.java:
+
+package com.job.servlet; import jakarta.servlet.*; import jakarta.servlet.http.*;
+import jakarta.servlet.annotation.*; import java.io.IOException; import java.util.List;
+import com.job.dao.*;
+import com.job.model.Application;
+
+@WebServlet("/viewApplications")
+public class ViewApplicationServlet extends HttpServlet {
+
+protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+
+ApplicationDAO dao = new ApplicationDAOImpl(); List<Application> list = dao.getAllApplications();
+
+request.setAttribute("list", list);
+RequestDispatcher rd = request.getRequestDispatcher("view/view_applications.jsp"); rd.forward(request, response);
+}
+}
+UpdateApplicationServlet.java:
+
+package com.job.servlet;
+import com.job.dao.ApplicationDAO; import com.job.dao.ApplicationDAOImpl; import com.job.model.Application;
+import jakarta.servlet.*; import jakarta.servlet.http.*; import java.io.IOException;
+public class UpdateApplicationServlet extends HttpServlet {
+protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+int id = Integer.parseInt(request.getParameter("id")); ApplicationDAO dao = new ApplicationDAOImpl(); Application app = dao.getApplicationById(id); request.setAttribute("application", app);
+RequestDispatcher rd = request.getRequestDispatcher("update_application.jsp"); rd.forward(request, response);
+}
+
+protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+int id = Integer.parseInt(request.getParameter("applicationid")); String name = request.getParameter("applicantname");
+String position = request.getParameter("position"); String email = request.getParameter("email"); String status = request.getParameter("status");
+ 
+Application app = new Application(); app.setApplicationid(id); app.setApplicantname(name); app.setPosition(position); app.setEmail(email); app.setStatus(status);
+ApplicationDAO dao = new ApplicationDAOImpl(); dao.updateApplication(app);
+response.sendRedirect("ViewApplicationServlet");
+}
+}
+DeleteApplicationServlet.java:
+
+package com.job.servlet;
+import com.job.dao.ApplicationDAO; import com.job.dao.ApplicationDAOImpl; import jakarta.servlet.*;
+import jakarta.servlet.http.*; import java.io.IOException;
+public class DeleteApplicationServlet extends HttpServlet {
+protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+int id = Integer.parseInt(request.getParameter("id")); ApplicationDAO dao = new ApplicationDAOImpl(); dao.deleteApplication(id); response.sendRedirect("ViewApplicationServlet");
+}
+}
+JSP FILES:
+Add_application.jsp:
+
+<h2>Add Application</h2>
+<form action="AddApplicationServlet" method="post">
+Name: <input type="text" name="applicantname" required><br> Position: <input type="text" name="position" required><br> Email: <input type="email" name="email" required><br> Status: <input type="text" name="status" required><br>
+<input type="submit" value="Add Application">
+</form>
+<a href="ViewApplicationServlet">View Applications</a>
+ 
+View_applications.jsp:
+
+<h2>All Applications</h2>
+<a href="add_application.jsp">Add New Application</a>
+<table border="1">
+<tr>
+<th>ID</th><th>Name</th><th>Position</th><th>Email</th><th>Status</th><th>Actions</th>
+</tr>
+<%
+List<com.job.model.Application> list = (List<com.job.model.Application>)request.getAttribute("applications");
+if(list != null) { for(com.job.model.Application app : list) {
+%>
+<tr>
+<td><%= app.getApplicationid() %></td>
+<td><%= app.getApplicantname() %></td>
+<td><%= app.getPosition() %></td>
+<td><%= app.getEmail() %></td>
+<td><%= app.getStatus() %></td>
+<td>
+<a href="UpdateApplicationServlet?id=<%= app.getApplicationid() %>">Edit</a> |
+<a href="DeleteApplicationServlet?id=<%= app.getApplicationid() %>">Delete</a>
+</td>
+</tr>
+<%	}
+}
+%>
+</table>
+
+Update_application.jsp:
+<h2>Update Application</h2>
+<%
+com.job.model.Application app = (com.job.model.Application) request.getAttribute("application");
+%>
+<form action="UpdateApplicationServlet" method="post">
+<input type="hidden" name="applicationid" value="<%= app.getApplicationid() %>"> Name: <input type="text" name="applicantname" value="<%= app.getApplicantname() %>"
+required><br>
+Position: <input type="text" name="position" value="<%= app.getPosition() %>" required><br> Email: <input type="email" name="email" value="<%= app.getEmail() %>" required><br> Status: <input type="text" name="status" value="<%= app.getStatus() %>" required><br>
+<input type="submit" value="Update Application">
+</form>
+<a href="ViewApplicationServlet">Back to Applications</a
+ 
+Style.css:
+
+body { font-family: Arial, sans-serif; margin: 20px; }
+table { border-collapse: collapse; width: 80%; margin-top: 15px; } th, td { padding: 10px; text-align: left; border: 1px solid #ddd; } th { background-color: #f2f2f2; }
+a { text-decoration: none; color: blue; } form { margin-top: 20px; }
+input[type="text"], input[type="date"] { width: 250px; padding: 5px; }
+
+DATABASE:
+
+Create Database:
+
+CREATE DATABASE IF NOT EXISTS event_db;
+USE event_db;
+
+Create Table:
+
+CREATE TABLE IF NOT EXISTS events(
+id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100) NOT NULL,
+date DATE NOT NULL,
+venue VARCHAR(100) NOT NULL,
+organizer VARCHAR(100) NOT NULL
+);
+SELECT*FROM events
